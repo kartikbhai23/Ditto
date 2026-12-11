@@ -112,7 +112,7 @@ changed="$(jq -r '.data.changedFunctions // 0' <<<"$analysis")"
 dupe_count="$(jq '[.[] | select((.verdict=="duplicate" or .verdict=="near-duplicate") and .suppressed != true)] | length' <<<"$findings")"
 total_dupe_count="$(jq '[.[] | select(.verdict=="duplicate" or .verdict=="near-duplicate")] | length' <<<"$findings")"
 # Deliberate: proven_count includes suppressed findings because suppression mutes duplicate claims, never proven divergences.
-proven_count="$(jq '[.[] | select(.proof=="executed")] | length' <<<"$findings")"
+proven_count="$(jq '[.[] | select(.proof=="executed" and ((.divergence.rows // []) | any(.diverged == true)))] | length' <<<"$findings")"
 
 # --- build the report ---
 report="$(mktemp)"
@@ -133,13 +133,13 @@ report="$(mktemp)"
       .[] | select(.verdict=="duplicate" or .verdict=="near-duplicate") |
       (if .suppressed == true then
         "- " +
-        (if .proof=="executed" then "⚪ suppressed, 🔴 proven divergence: " else "⚪ suppressed: " end) +
+        (if (.proof=="executed" and ((.divergence.rows // []) | any(.diverged == true))) then "⚪ suppressed, 🔴 proven divergence: " else "⚪ suppressed: " end) +
         "`" + .newFunction.name + "` (`" + .newFunction.file + ":" + (.newFunction.startLine|tostring) + "`) " +
         "intentional duplicate of `" + (.match.name // "?") + "` (`" + (.match.file // "?") + ":" + ((.match.startLine // 0)|tostring) + "`)" +
         (if .suppressionReason then " — *" + .suppressionReason + "*" else "" end)
       else
         "- " +
-        (if .proof=="executed" then "🔴 **PROVEN divergence** — " else "🟡 suspected — " end) +
+        (if (.proof=="executed" and ((.divergence.rows // []) | any(.diverged == true))) then "🔴 **PROVEN divergence** — " elif .proof=="executed" then "🟢 executed (probes agreed) — " else "🟡 suspected — " end) +
         "`" + .newFunction.name + "` (`" + .newFunction.file + ":" + (.newFunction.startLine|tostring) + "`) " +
         "reinvents `" + (.match.name // "?") + "` (`" + (.match.file // "?") + ":" + ((.match.startLine // 0)|tostring) + "`)" +
         (if (.usedBy|length) > 0 then " — already used by " + ((.usedBy|length)|tostring) + " module(s)" else "" end) +
